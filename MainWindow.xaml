@@ -1,0 +1,88 @@
+<Window x:Class="ToolForQuizProject.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="Công cụ hỗ trợ" Height="650" Width="1000"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- SIDEBAR -->
+        <Border Grid.Column="0" Background="#2D2D30" Padding="0">
+            <DockPanel>
+                <!-- Header -->
+                <TextBlock DockPanel.Dock="Top"
+                           Text="Công cụ"
+                           FontSize="18" FontWeight="Bold"
+                           Foreground="White"
+                           Margin="15,15,15,10"/>
+
+                <Separator DockPanel.Dock="Top" Background="#3E3E42" Margin="10,0"/>
+
+                <!-- Tool List -->
+                <ListBox x:Name="ToolListBox"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Margin="0,10,0,0"
+                         SelectionChanged="ToolListBox_SelectionChanged">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Foreground" Value="White"/>
+                            <Setter Property="FontSize" Value="14"/>
+                            <Setter Property="Padding" Value="15,10"/>
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Bd"
+                                                Background="Transparent"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#3E3E42"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#007ACC"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+
+                    <!-- === DANH SÁCH TOOL === -->
+                    <!-- Thêm tool mới: thêm ListBoxItem ở đây -->
+                    <ListBoxItem Tag="OcrTool">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#x1F4F7;" FontSize="16" Margin="0,0,8,0"/>
+                            <TextBlock Text="OCR - Ảnh sang Text"/>
+                        </StackPanel>
+                    </ListBoxItem>
+
+                    <ListBoxItem Tag="ImageToJsonTool">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#x1F4DD;" FontSize="16" Margin="0,0,8,0"/>
+                            <TextBlock Text="Text sang JSON"/>
+                        </StackPanel>
+                    </ListBoxItem>
+
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- CONTENT AREA -->
+        <Border Grid.Column="1" Background="#F5F5F5">
+            <ContentControl x:Name="ContentArea" Margin="0"/>
+        </Border>
+
+    </Grid>
+</Window>
