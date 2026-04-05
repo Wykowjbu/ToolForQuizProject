@@ -40,7 +40,40 @@
                         Click="BrowseButton_Click"/>
             </Grid>
 
-            <!-- CẤU HÌNH -->
+            <!-- CẤU HÌNH OCR -->
+            <TextBlock Text="Cấu hình OCR Engine:" FontWeight="SemiBold" Margin="0,0,0,5"/>
+            <Grid Margin="0,0,0,15">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="120"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Engine:" VerticalAlignment="Center"/>
+                <ComboBox x:Name="EngineBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,8"
+                          SelectionChanged="EngineBox_SelectionChanged">
+                    <ComboBoxItem Content="Windows OCR (Tích hợp sẵn, Nhanh)"/>
+                    <ComboBoxItem Content="Tesseract OCR (Cần cài đặt, Tốt cho Cloze)"/>
+                </ComboBox>
+
+                <!-- Panel cấu hình Tesseract -->
+                <TextBlock x:Name="TessDataLabel" Grid.Row="1" Grid.Column="0" Text="Đường dẫn tessdata:" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <Grid x:Name="TessDataPanel" Grid.Row="1" Grid.Column="1" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="TessDataBox" Grid.Column="0" Text="C:\Program Files\Tesseract-OCR\tessdata"
+                             Padding="6,4" VerticalContentAlignment="Center"/>
+                    <Button x:Name="BrowseTessDataButton" Grid.Column="1" Content="..." Width="30" Margin="4,0,0,0"
+                            Click="BrowseTessDataButton_Click"/>
+                </Grid>
+            </Grid>
+
+            <!-- CẤU HÌNH THREAD -->
             <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
                 <TextBlock Text="Số luồng xử lý:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <ComboBox x:Name="ThreadCountBox" Width="70" FontSize="13" SelectedIndex="3">
