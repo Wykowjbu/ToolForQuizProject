@@ -84,6 +84,12 @@
                     <ComboBoxItem Content="16"/>
                 </ComboBox>
 
+                <CheckBox x:Name="OverwriteExistingCheckBox"
+                          Content="Ghi đè file .txt đã tồn tại"
+                          IsChecked="True"
+                          Margin="20,0,0,0"
+                          VerticalAlignment="Center"/>
+
                 <TextBlock x:Name="OcrLanguageText"
                            VerticalAlignment="Center" Margin="30,0,0,0"
                            FontSize="12" Foreground="Gray"/>
