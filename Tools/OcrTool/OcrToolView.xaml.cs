@@ -10,6 +10,7 @@ using Windows.Graphics.Imaging;
 using Windows.Globalization;
 using Windows.Media.Ocr;
 using Windows.Storage.Streams;
+using Tesseract; // Thêm Tesseract
 
 namespace ToolForQuizProject.Tools.OcrTool
 {
@@ -24,7 +25,40 @@ namespace ToolForQuizProject.Tools.OcrTool
         public OcrToolView()
         {
             InitializeComponent();
+            EngineBox.SelectedIndex = 0; // Chọn Windows OCR mặc định
             DetectOcrLanguage();
+        }
+
+        private void EngineBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (TessDataLabel == null || TessDataPanel == null || OcrLanguageText == null) return;
+
+            if (EngineBox.SelectedIndex == 1) // Tesseract
+            {
+                TessDataLabel.Visibility = Visibility.Visible;
+                TessDataPanel.Visibility = Visibility.Visible;
+                OcrLanguageText.Visibility = Visibility.Collapsed;
+            }
+            else // Windows OCR
+            {
+                TessDataLabel.Visibility = Visibility.Collapsed;
+                TessDataPanel.Visibility = Visibility.Collapsed;
+                OcrLanguageText.Visibility = Visibility.Visible;
+                DetectOcrLanguage();
+            }
+        }
+
+        private void BrowseTessDataButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog
+            {
+                Title = "Chọn thư mục tessdata"
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                TessDataBox.Text = dialog.FolderName;
+            }
         }
 
         // ===== Detect OCR language on load =====
@@ -110,7 +144,27 @@ namespace ToolForQuizProject.Tools.OcrTool
             int success = 0;
             int failed = 0;
             int processed = 0;
+            int skipped = 0;
             var stopwatch = Stopwatch.StartNew();
+
+            bool useTesseract = EngineBox.SelectedIndex == 1;
+            string tessDataPath = TessDataBox.Text.Trim();
+            bool overwriteExisting = OverwriteExistingCheckBox.IsChecked == true;
+
+            if (useTesseract)
+            {
+                if (string.IsNullOrEmpty(tessDataPath) || !Directory.Exists(tessDataPath) || !File.Exists(Path.Combine(tessDataPath, "vie.traineddata")))
+                {
+                    MessageBox.Show("Không tìm thấy vie.traineddata trong thư mục tessdata!\nVui lòng tải và cài đặt Tesseract OCR với tiếng Việt.", "Lỗi Tesseract", MessageBoxButton.OK, MessageBoxImage.Error);
+                    SetRunningState(false);
+                    return;
+                }
+                AddLog($"Sử dụng Tesseract OCR (tessdata: {tessDataPath})");
+            }
+            else
+            {
+                AddLog("Sử dụng Windows OCR");
+            }
 
             AddLog($"Bat dau xu ly {imageFiles.Count} file anh voi {maxParallel} luong...");
 
@@ -124,41 +178,79 @@ namespace ToolForQuizProject.Tools.OcrTool
                         string relativePath = Path.GetRelativePath(rootPath, imagePath);
                         string txtPath = Path.ChangeExtension(imagePath, ".txt");
 
+                        if (!overwriteExisting && File.Exists(txtPath))
+                        {
+                            int current = Interlocked.Increment(ref processed);
+                            Interlocked.Increment(ref skipped);
+
+                            Dispatcher.Invoke(() =>
+                            {
+                                AddLog($"[{current}/{imageFiles.Count}] ⏭ Bỏ qua {relativePath} (Đã tồn tại)");
+                                UpdateProgress(current, imageFiles.Count);
+                            });
+                            return;
+                        }
+
                         try
                         {
-                            // Read image file
-                            byte[] fileBytes = await File.ReadAllBytesAsync(imagePath, ct);
+                            string resultText = "";
 
-                            // Create WinRT stream
-                            using var randomAccessStream = new InMemoryRandomAccessStream();
-                            await randomAccessStream.WriteAsync(fileBytes.AsBuffer());
-                            randomAccessStream.Seek(0);
-
-                            // Decode image
-                            var decoder = await BitmapDecoder.CreateAsync(randomAccessStream);
-                            var softwareBitmap = await decoder.GetSoftwareBitmapAsync();
-
-                            // Create OCR engine (per-task for thread safety)
-                            OcrEngine? localEngine;
-                            if (OcrEngine.IsLanguageSupported(viLang))
-                                localEngine = OcrEngine.TryCreateFromLanguage(viLang);
+                            if (useTesseract)
+                            {
+                                // Tesseract OCR Engine (chạy đồng bộ nhưng trong thread của Parallel)
+                                await Task.Run(() =>
+                                {
+                                    using var engine = new TesseractEngine(tessDataPath, "vie", EngineMode.Default);
+                                    using var img = Pix.LoadFromFile(imagePath);
+                                    using var page = engine.Process(img);
+                                    resultText = page.GetText();
+                                }, ct);
+                            }
                             else
-                                localEngine = OcrEngine.TryCreateFromUserProfileLanguages();
+                            {
+                                // Windows OCR Engine
+                                byte[] fileBytes = await File.ReadAllBytesAsync(imagePath, ct);
 
-                            if (localEngine == null)
-                                throw new Exception("Khong the tao OCR engine");
+                                using var randomAccessStream = new InMemoryRandomAccessStream();
+                                await randomAccessStream.WriteAsync(fileBytes.AsBuffer());
+                                randomAccessStream.Seek(0);
 
-                            var result = await localEngine.RecognizeAsync(softwareBitmap);
+                                var decoder = await BitmapDecoder.CreateAsync(randomAccessStream);
+                                var softwareBitmap = await decoder.GetSoftwareBitmapAsync();
+
+                                OcrEngine? localEngine;
+                                if (OcrEngine.IsLanguageSupported(viLang))
+                                    localEngine = OcrEngine.TryCreateFromLanguage(viLang);
+                                else
+                                    localEngine = OcrEngine.TryCreateFromUserProfileLanguages();
+
+                                if (localEngine == null)
+                                    throw new Exception("Khong the tao OCR engine");
+
+                                var result = await localEngine.RecognizeAsync(softwareBitmap);
+                                resultText = result.Text;
+                            }
+
+                            // XỬ LÝ TEXT: Xoá dòng trống thừa thãi
+                            if (!string.IsNullOrWhiteSpace(resultText))
+                            {
+                                // Tách thành các dòng, loại bỏ dòng nào chỉ có khoảng trắng,
+                                // và gộp lại với đúng 1 dấu xuống dòng (thay vì 2-3 dấu liên tiếp)
+                                var lines = resultText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None)
+                                                      .Select(l => l.Trim())
+                                                      .Where(l => !string.IsNullOrWhiteSpace(l));
+                                resultText = string.Join(Environment.NewLine, lines);
+                            }
 
                             // Save text
-                            await File.WriteAllTextAsync(txtPath, result.Text, System.Text.Encoding.UTF8, ct);
+                            await File.WriteAllTextAsync(txtPath, resultText, System.Text.Encoding.UTF8, ct);
 
                             int current = Interlocked.Increment(ref processed);
                             Interlocked.Increment(ref success);
 
                             Dispatcher.Invoke(() =>
                             {
-                                AddLog($"[{current}/{imageFiles.Count}] \u2713 {relativePath} ({result.Text.Length} ky tu)");
+                                AddLog($"[{current}/{imageFiles.Count}] \u2713 {relativePath} ({resultText.Length} ky tu)");
                                 UpdateProgress(current, imageFiles.Count);
                             });
                         }
@@ -189,8 +281,8 @@ namespace ToolForQuizProject.Tools.OcrTool
 
             // Final stats
             double speed = processed > 0 ? processed / stopwatch.Elapsed.TotalSeconds : 0;
-            StatsText.Text = $"Thoi gian: {stopwatch.Elapsed:mm\\:ss\\.fff}  |  \u2713 {success}  |  \u2717 {failed}  |  {speed:F1} anh/giay";
-            AddLog($"\nHOAN TAT OCR - Thanh cong: {success}/{imageFiles.Count}, That bai: {failed}");
+            StatsText.Text = $"Thoi gian: {stopwatch.Elapsed:mm\\:ss\\.fff}  |  \u2713 {success}  |  \u2717 {failed}  |  ⏭ {skipped}  |  {speed:F1} anh/giay";
+            AddLog($"\nHOAN TAT OCR - Thanh cong: {success}, Bỏ qua: {skipped}, That bai: {failed} (Tong: {imageFiles.Count})");
 
             // === BƯỚC 2: Gộp tất cả .txt thành all-text.md ===
             if (success > 0)
@@ -291,6 +383,10 @@ namespace ToolForQuizProject.Tools.OcrTool
             StopButton.IsEnabled = running;
             BrowseButton.IsEnabled = !running;
             ThreadCountBox.IsEnabled = !running;
+            EngineBox.IsEnabled = !running;
+            TessDataBox.IsEnabled = !running;
+            BrowseTessDataButton.IsEnabled = !running;
+            OverwriteExistingCheckBox.IsEnabled = !running;
         }
 
         private void UpdateProgress(int current, int total)
