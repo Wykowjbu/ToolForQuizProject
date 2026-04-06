@@ -144,10 +144,12 @@ namespace ToolForQuizProject.Tools.OcrTool
             int success = 0;
             int failed = 0;
             int processed = 0;
+            int skipped = 0;
             var stopwatch = Stopwatch.StartNew();
 
             bool useTesseract = EngineBox.SelectedIndex == 1;
             string tessDataPath = TessDataBox.Text.Trim();
+            bool overwriteExisting = OverwriteExistingCheckBox.IsChecked == true;
 
             if (useTesseract)
             {
@@ -175,6 +177,19 @@ namespace ToolForQuizProject.Tools.OcrTool
                     {
                         string relativePath = Path.GetRelativePath(rootPath, imagePath);
                         string txtPath = Path.ChangeExtension(imagePath, ".txt");
+
+                        if (!overwriteExisting && File.Exists(txtPath))
+                        {
+                            int current = Interlocked.Increment(ref processed);
+                            Interlocked.Increment(ref skipped);
+
+                            Dispatcher.Invoke(() =>
+                            {
+                                AddLog($"[{current}/{imageFiles.Count}] ⏭ Bỏ qua {relativePath} (Đã tồn tại)");
+                                UpdateProgress(current, imageFiles.Count);
+                            });
+                            return;
+                        }
 
                         try
                         {
@@ -216,6 +231,17 @@ namespace ToolForQuizProject.Tools.OcrTool
                                 resultText = result.Text;
                             }
 
+                            // XỬ LÝ TEXT: Xoá dòng trống thừa thãi
+                            if (!string.IsNullOrWhiteSpace(resultText))
+                            {
+                                // Tách thành các dòng, loại bỏ dòng nào chỉ có khoảng trắng,
+                                // và gộp lại với đúng 1 dấu xuống dòng (thay vì 2-3 dấu liên tiếp)
+                                var lines = resultText.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None)
+                                                      .Select(l => l.Trim())
+                                                      .Where(l => !string.IsNullOrWhiteSpace(l));
+                                resultText = string.Join(Environment.NewLine, lines);
+                            }
+
                             // Save text
                             await File.WriteAllTextAsync(txtPath, resultText, System.Text.Encoding.UTF8, ct);
 
@@ -255,8 +281,8 @@ namespace ToolForQuizProject.Tools.OcrTool
 
             // Final stats
             double speed = processed > 0 ? processed / stopwatch.Elapsed.TotalSeconds : 0;
-            StatsText.Text = $"Thoi gian: {stopwatch.Elapsed:mm\\:ss\\.fff}  |  \u2713 {success}  |  \u2717 {failed}  |  {speed:F1} anh/giay";
-            AddLog($"\nHOAN TAT OCR - Thanh cong: {success}/{imageFiles.Count}, That bai: {failed}");
+            StatsText.Text = $"Thoi gian: {stopwatch.Elapsed:mm\\:ss\\.fff}  |  \u2713 {success}  |  \u2717 {failed}  |  ⏭ {skipped}  |  {speed:F1} anh/giay";
+            AddLog($"\nHOAN TAT OCR - Thanh cong: {success}, Bỏ qua: {skipped}, That bai: {failed} (Tong: {imageFiles.Count})");
 
             // === BƯỚC 2: Gộp tất cả .txt thành all-text.md ===
             if (success > 0)
@@ -360,6 +386,7 @@ namespace ToolForQuizProject.Tools.OcrTool
             EngineBox.IsEnabled = !running;
             TessDataBox.IsEnabled = !running;
             BrowseTessDataButton.IsEnabled = !running;
+            OverwriteExistingCheckBox.IsEnabled = !running;
         }
 
         private void UpdateProgress(int current, int total)
